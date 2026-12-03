@@ -1,0 +1,69 @@
+name: Sync Telegram Bot API
+
+on:
+  workflow_dispatch:
+  repository_dispatch:
+    types: [telegram-api-updated]
+  schedule:
+    # Run shortly after ll-tg/api's daily snapshot job.
+    - cron: "0 12 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lazygram-telegram-api-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.x"
+          cache: true
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          components: rustfmt
+
+      - name: Install protobuf compiler
+        run: sudo apt-get update && sudo apt-get install --yes protobuf-compiler
+
+      - name: Install pinned Go protobuf generators
+        run: |
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11
+          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Validate the external API schema
+        run: go run ./cmd/lazygram-tools check-api
+
+      - name: Generate ignored build artifacts from ll-tg/api
+        run: go run ./cmd/lazygram-tools generate
+
+      - name: Generate protobuf bindings
+        run: |
+          protoc --go_out=. --go_opt=module=github.com/ll-tg/lazygram \
+            --go-grpc_out=. --go-grpc_opt=module=github.com/ll-tg/lazygram \
+            proto/lazygram.proto
+
+      - name: Test and validate Go
+        run: |
+          go test ./...
+          go build ./...
+          go vet ./...
+
+      - name: Format and validate Rust
+        run: |
+          cargo fmt --manifest-path crates/Cargo.toml --all -- --check
+          cargo test --workspace --manifest-path crates/Cargo.toml
+          cargo check --workspace --manifest-path crates/Cargo.toml

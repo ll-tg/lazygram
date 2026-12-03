@@ -1,0 +1,30 @@
+[Unit]
+Description=lazygram Telegram Bot Runtime
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=lazygram
+Group=lazygram
+WorkingDirectory=/opt/lazygram
+EnvironmentFile=/etc/lazygram/bot.env
+ExecStart=/opt/lazygram/bin/lazygramd -config /etc/lazygram/config.toml -runner /opt/lazygram/bin/lazygram
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+KillSignal=SIGTERM
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/lazygram /var/log/lazygram
+UMask=0027
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=lazygram
+
+[Install]
+WantedBy=multi-user.target

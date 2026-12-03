@@ -1,0 +1,12 @@
+// A .lz file may contain one language block as a complete catch-all bot.
+// The block receives LAZYGRAM_TEXT and writes the reply to stdout.
+@lua bot {
+  local text = os.getenv("LAZYGRAM_TEXT") or ""
+  if text == "/start" then
+    print("Welcome to lazygram!")
+  elseif text == "/help" then
+    print("Send me a message and I will echo it.")
+  else
+    print("Echo: " .. text)
+  end
+}

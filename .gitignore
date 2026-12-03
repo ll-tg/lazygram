@@ -1,0 +1,9 @@
+/target
+/crates/target/
+*.log
+
+# Generated only during a build from the external ll-tg/api source.
+/generated/
+/crates/lazygram-core/generated/*
+/lazygram/api/generated_methods.go
+/lazygram/bridge/generated_methods.go

@@ -1,0 +1,14 @@
+// lazygram DSL: routes are intentionally import-free.
+/start "Hello!"
+/help "Help Menu"
+text "Echo: {text}"
+/buy go:pay
+/game lua:game
+@go pay {
+  package main
+  import "fmt"
+  func main() { fmt.Print("pay-hook") }
+}
+@lua game {
+  print("game-hook")
+}

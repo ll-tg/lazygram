@@ -1,0 +1,43 @@
+name = "lazygram-bot"
+source = "examples/echo.lz"
+runner_grpc = "127.0.0.1:9091"
+listen = "127.0.0.1:8080"
+workers = 4
+queue_capacity = 1024
+queue_spool_path = "/var/lib/lazygram/updates.spool"
+[security]
+mtls = true
+cert = "certs/server.crt"
+key = "certs/server.key"
+ca = "certs/ca.crt"
+webhook_secret = "change-me"
+tls_auto_reload = true
+tls_reload_seconds = 30
+audit_path = "logs/audit.tsv"
+audit_entries = 10000
+lua_policy_path = "examples/routing-policy.lua"
+[security.permissions]
+"block.go.pay" = true
+"block.lua.game" = true
+[runtime]
+native_timeout_seconds = 30
+native_max_output_bytes = 1048576
+native_max_processes = 32
+max_retries = 8
+retry_base_seconds = 2
+dead_letter_path = "/var/lib/lazygram/dead-letter.bin"
+dead_letter_max_bytes = 67108864
+metrics_path = "/metrics"
+[cluster]
+node_id = "node-1"
+members = ["node-1"]
+lease_path = "/var/lib/lazygram/telegram-poller.lease"
+lease_seconds = 15
+queue_dir = "/var/lib/lazygram/cluster-inbox"
+[telegram]
+token = ""
+webhook_path = "/telegram/webhook"
+mode = "webhook"
+polling_limit = 100
+polling_timeout_seconds = 25
+polling_offset_path = "/var/lib/lazygram/polling.offset"

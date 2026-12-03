@@ -1,0 +1,10 @@
+[package]
+name = "lazygram-core"
+version = "0.3.3"
+edition.workspace = true
+license.workspace = true
+description = "Generated Telegram Bot API 10.5 core bindings for Lazygram"
+repository = "https://github.com/ll-tg/lazygram"
+include = ["src/**", "generated/api_methods.rs", "Cargo.toml", "Cargo.lock"]
+
+[dependencies]

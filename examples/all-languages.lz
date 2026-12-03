@@ -1,0 +1,36 @@
+// Every supported native block is first-party code inside this .lz file.
+/go go:run
+/lua lua:run
+/rs rs:run
+/rb rb:run
+/py py:run
+/cpp cpp:run
+/js js:run
+/ts ts:run
+@go run {
+package main
+import "fmt"
+func main() { fmt.Print("go") }
+}
+@lua run {
+print("lua")
+}
+@rs run {
+fn main() { print!("rust"); }
+}
+@rb run {
+puts "ruby"
+}
+@py run {
+print("python")
+}
+@cpp run {
+#include <iostream>
+int main() { std::cout << "cpp"; }
+}
+@js run {
+console.log("js")
+}
+@ts run {
+console.log("ts")
+}

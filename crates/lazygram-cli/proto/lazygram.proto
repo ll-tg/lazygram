@@ -1,0 +1,17 @@
+syntax = "proto3";
+package lazygram.v1;
+option go_package = "github.com/ll-tg/lazygram/gen/lazygram;lazygram";
+message Envelope { uint64 id = 1; string kind = 2; bytes payload = 3; string trace_id = 4; }
+message Permission { string capability = 1; bool allowed = 2; }
+message TelegramRequest { string method = 1; bytes parameters = 2; }
+message TelegramResponseParameters {
+  int64 retry_after = 1;
+  int64 migrate_to_chat_id = 2;
+}
+message TelegramResponse {
+  bool ok = 1;
+  bytes result = 2;
+  string description = 3;
+  TelegramResponseParameters parameters = 4;
+}
+service RuntimeBridge { rpc Execute(Envelope) returns (Envelope); rpc Telegram(TelegramRequest) returns (TelegramResponse); }
