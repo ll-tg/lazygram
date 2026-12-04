@@ -241,6 +241,9 @@ pub fn parse(source: &str) -> Result<Program, Vec<Diagnostic>> {
                     } else {
                         let mut params = vec![("text".into(), reply)];
                         params.extend(options);
+                        if pattern == "/post" {
+                            params.push(("chat_id".into(), "{configured_channel_id}".into()));
+                        }
                         if pin {
                             let mut pin_params =
                                 vec![("message_id".into(), "{last_message_id}".into())];

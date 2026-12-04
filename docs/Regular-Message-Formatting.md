@@ -7,7 +7,7 @@ The channel post bot uses the shortest-syntax `/post` route. It sends to the cha
 /post "*bold* and _italic_" MARKDOWNV2
 ```
 
-The formatter text is passed through unchanged. This means Telegram's official parser remains the source of truth; lazygram does not implement a second Markdown or HTML parser.
+For the channel bot's `/post` route, the requested Markdown-like syntax is converted to Telegram HTML before `sendMessage`. Existing Telegram HTML tags are also accepted and preserved. This keeps the `.lz` bot source readable while using Telegram's native HTML entities on the wire.
 
 ## HTML syntax
 
@@ -42,7 +42,38 @@ A multiline HTML example:
 
 For an expandable quote, the bot specification requires at least five lines of hidden content. Telegram accepts the `expandable` attribute; a bot can enforce the five-line policy before sending if that policy is needed by the application.
 
-## MarkdownV2 syntax correction
+## Channel post shorthand
+
+The channel bot accepts these post spellings and converts them to HTML:
+
+````text
+**bold**
+__italic__
+~~strikethrough~~
+||spoiler||
+_underline_
+`inline code`
+```python
+print("Hello World")
+```
+[Hyperlink](https://example.com)
+[User](tg://user?id=123456789)
+<<Single line quote>>
+<<
+1st Line
+2nd Line
+3rd Line
+>>
+<<
+1st Line
+2nd Line
+3rd Line
+4th Line
+5th Line
+/>>
+````
+
+`/>>` becomes an expandable quote only when it contains five or more lines. With fewer lines it becomes an ordinary quote.
 
 The following are Telegram **MarkdownV2** spellings:
 

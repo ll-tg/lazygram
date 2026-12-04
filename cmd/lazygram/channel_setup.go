@@ -17,6 +17,14 @@ import (
 
 var publicChannelReference = regexp.MustCompile(`^@[A-Za-z][A-Za-z0-9_]{4,31}$`)
 var privateChannelReference = regexp.MustCompile(`^-100[0-9]{5,}$`)
+var channelPostCodeFence = regexp.MustCompile("(?s)```([A-Za-z0-9_+-]*)\\n(.*?)```")
+var channelPostLink = regexp.MustCompile(`\[([^\]]+)\]\(([^)]+)\)`)
+var channelPostStrong = regexp.MustCompile(`\*\*([^*]+)\*\*`)
+var channelPostItalic = regexp.MustCompile(`__([^_]+)__`)
+var channelPostStrike = regexp.MustCompile(`~~([^~]+)~~`)
+var channelPostSpoiler = regexp.MustCompile(`\|\|([^|]+)\|\|`)
+var channelPostUnderline = regexp.MustCompile(`_([^_]+)_`)
+var channelPostInlineCode = regexp.MustCompile("`([^`]+)`")
 
 type configuredChannel struct {
 	ID                int64  `json:"id"`
@@ -167,6 +175,51 @@ func loadConfiguredChannel(source string) (configuredChannel, error) {
 		return configuredChannel{}, fmt.Errorf("configured channel is missing or does not allow posting")
 	}
 	return channel, nil
+}
+
+func convertChannelPostMarkup(text string) string {
+	lines := strings.Split(text, "\n")
+	converted := make([]string, 0, len(lines))
+	for index := 0; index < len(lines); index++ {
+		line := lines[index]
+		if line == "<<" {
+			block := make([]string, 0)
+			index++
+			for ; index < len(lines) && lines[index] != ">>" && lines[index] != "/>>"; index++ {
+				block = append(block, lines[index])
+			}
+			if index < len(lines) {
+				tag := "blockquote"
+				if lines[index] == "/>>" && len(block) >= 5 {
+					tag = "blockquote expandable"
+				}
+				converted = append(converted, "<"+tag+">"+strings.Join(block, "\n")+"</blockquote>")
+				continue
+			}
+			converted = append(converted, "<<"+strings.Join(block, "\n"))
+			continue
+		}
+		if strings.HasPrefix(line, "<<") && strings.HasSuffix(line, ">>") {
+			converted = append(converted, "<blockquote>"+line[2:len(line)-2]+"</blockquote>")
+			continue
+		}
+		converted = append(converted, line)
+	}
+	text = strings.Join(converted, "\n")
+	text = channelPostCodeFence.ReplaceAllStringFunc(text, func(value string) string {
+		parts := channelPostCodeFence.FindStringSubmatch(value)
+		if parts[1] == "" {
+			return "<pre>" + parts[2] + "</pre>"
+		}
+		return `<pre><code class="language-` + parts[1] + `">` + parts[2] + "</code></pre>"
+	})
+	text = channelPostLink.ReplaceAllString(text, `<a href="$2">$1</a>`)
+	text = channelPostStrong.ReplaceAllString(text, `<b>$1</b>`)
+	text = channelPostItalic.ReplaceAllString(text, `<i>$1</i>`)
+	text = channelPostStrike.ReplaceAllString(text, `<s>$1</s>`)
+	text = channelPostSpoiler.ReplaceAllString(text, `<tg-spoiler>$1</tg-spoiler>`)
+	text = channelPostUnderline.ReplaceAllString(text, `<u>$1</u>`)
+	return channelPostInlineCode.ReplaceAllString(text, `<code>$1</code>`)
 }
 
 func configuredChannelPath(source string) (string, error) {

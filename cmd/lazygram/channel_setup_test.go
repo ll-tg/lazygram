@@ -31,6 +31,28 @@ func TestChannelSetupReply(t *testing.T) {
 	}
 }
 
+func TestConvertChannelPostMarkup(t *testing.T) {
+	input := "**bold** __italic__ ~~strike~~ ||spoiler|| _underline_ `code`\n" +
+		"```python\nprint(\"Hello\")\n```\n" +
+		"[link](https://example.com)\n<<single>>\n<<\n1\n2\n3\n4\n5\n/>>"
+	got := convertChannelPostMarkup(input)
+	for _, want := range []string{
+		"<b>bold</b>", "<i>italic</i>", "<s>strike</s>",
+		"<tg-spoiler>spoiler</tg-spoiler>", "<u>underline</u>",
+		"<code>code</code>", `<pre><code class="language-python">`,
+		`<a href="https://example.com">link</a>`,
+		"<blockquote>single</blockquote>", "<blockquote expandable>",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("converted post missing %q in %q", want, got)
+		}
+	}
+	shortExpandable := convertChannelPostMarkup("<<\n1\n2\n/>>")
+	if strings.Contains(shortExpandable, "expandable") {
+		t.Fatalf("short quote unexpectedly became expandable: %q", shortExpandable)
+	}
+}
+
 var errTestChannelSetup = testError("permission denied")
 
 type testError string

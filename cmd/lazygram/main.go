@@ -105,6 +105,10 @@ func executeTelegramAction(ctx context.Context, client *api.Client, sourceRoot s
 		}
 		action.Params[key] = expanded
 	}
+	if action.Method == "sendMessage" && routeContext["configured_channel_id"] != "" &&
+		action.Params["chat_id"] == routeContext["configured_channel_id"] {
+		action.Params["text"] = convertChannelPostMarkup(action.Params["text"])
+	}
 	if chatID != 0 {
 		if _, exists := action.Params["chat_id"]; !exists {
 			action.Params["chat_id"] = fmt.Sprint(chatID)
