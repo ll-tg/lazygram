@@ -229,6 +229,30 @@ pub fn parse(source: &str) -> Result<Program, Vec<Diagnostic>> {
                         continue;
                     }
                 }
+                if pattern == "/richpost" {
+                    if let Some((rich_html, options, pin)) = parse_reply_suffix(route_raw[open..].trim()) {
+                        if options.is_empty() && !pin {
+                            let params = vec![
+                                (
+                                    "rich_message".into(),
+                                    format!(r#"{{"html":{}}}"#, json_quote(&rich_html)),
+                                ),
+                                ("chat_id".into(), "{configured_channel_id}".into()),
+                            ];
+                            routes.push(Route {
+                                pattern,
+                                target: Target::Api {
+                                    method: "sendRichMessage".into(),
+                                    params,
+                                },
+                                reply: String::new(),
+                                line,
+                            });
+                            i = next;
+                            continue;
+                        }
+                    }
+                }
                 if let Some((reply, options, pin)) = parse_reply_suffix(route_raw[open..].trim()) {
                     if routes.iter().any(|route: &Route| route.pattern == pattern) {
                         errors.push(Diagnostic {
@@ -2962,6 +2986,24 @@ inline_query []
             key == "text" && value.contains("<b>Movie Title</b>")
         }));
         assert!(params.contains(&("parse_mode".into(), "HTML".into())));
+        assert!(params.contains(&(
+            "chat_id".into(),
+            "{configured_channel_id}".into()
+        )));
+        assert!(compile(&p).is_ok());
+    }
+
+    #[test]
+    fn richpost_route_targets_configured_channel_with_rich_html() {
+        let p = parse(r#"/richpost "<table bordered><tr><th>Title</th></tr><tr><td>Movie</td></tr></table>""#)
+            .unwrap();
+        let Target::Api { method, params } = &p.routes[0].target else {
+            panic!("expected rich message API target");
+        };
+        assert_eq!(method, "sendRichMessage");
+        assert!(params.iter().any(|(key, value)| {
+            key == "rich_message" && value.contains("\"html\":") && value.contains("<table")
+        }));
         assert!(params.contains(&(
             "chat_id".into(),
             "{configured_channel_id}".into()
