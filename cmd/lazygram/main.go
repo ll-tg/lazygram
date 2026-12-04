@@ -340,6 +340,23 @@ func main() {
 				})
 				return err
 			}
+			if setupAction, recognized, decodeErr := infra.DecodeChannelSetupAction(reply); recognized {
+				if decodeErr != nil {
+					return decodeErr
+				}
+				setupErr := setupChannel(ctx, telegramClient, *source, setupAction)
+				if chatID == 0 {
+					return setupErr
+				}
+				_, sendErr := telegramClient.CallFormChecked(ctx, "sendMessage", map[string]string{
+					"chat_id": fmt.Sprint(chatID),
+					"text":    channelSetupReply(setupAction, setupErr),
+				})
+				if sendErr != nil {
+					return sendErr
+				}
+				return nil
+			}
 			if actions, recognized, decodeErr := infra.DecodeAPIActionBatch(reply); recognized {
 				if decodeErr != nil {
 					return decodeErr

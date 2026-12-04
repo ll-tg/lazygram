@@ -1,0 +1,178 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/ll-tg/lazygram/lazygram/api"
+	"github.com/ll-tg/lazygram/lazygram/infra"
+)
+
+var publicChannelReference = regexp.MustCompile(`^@[A-Za-z][A-Za-z0-9_]{4,31}$`)
+var privateChannelReference = regexp.MustCompile(`^-100[0-9]{5,}$`)
+
+type configuredChannel struct {
+	ID                int64  `json:"id"`
+	Reference         string `json:"reference"`
+	Username          string `json:"username,omitempty"`
+	Title             string `json:"title,omitempty"`
+	BotID             int64  `json:"bot_id"`
+	BotStatus         string `json:"bot_status"`
+	CanPostMessages   bool   `json:"can_post_messages"`
+	CanEditMessages   bool   `json:"can_edit_messages"`
+	CanDeleteMessages bool   `json:"can_delete_messages"`
+}
+
+type telegramChannel struct {
+	ID       int64  `json:"id"`
+	Type     string `json:"type"`
+	Title    string `json:"title"`
+	Username string `json:"username"`
+}
+
+type telegramBot struct {
+	ID int64 `json:"id"`
+}
+
+type telegramMember struct {
+	Status            string `json:"status"`
+	CanPostMessages   bool   `json:"can_post_messages"`
+	CanEditMessages   bool   `json:"can_edit_messages"`
+	CanDeleteMessages bool   `json:"can_delete_messages"`
+}
+
+func validateChannelReference(reference string) error {
+	if publicChannelReference.MatchString(reference) || privateChannelReference.MatchString(reference) {
+		return nil
+	}
+	return fmt.Errorf("channel must be a public @username or a private -100... channel ID")
+}
+
+func setupChannel(ctx context.Context, client *api.Client, source string, action infra.ChannelSetupAction) error {
+	if err := validateChannelReference(action.Channel); err != nil {
+		return err
+	}
+
+	chatResponse, err := client.CallFormChecked(ctx, "getChat", map[string]string{"chat_id": action.Channel})
+	if err != nil {
+		return err
+	}
+	var chat telegramChannel
+	if err := json.Unmarshal(chatResponse.Result, &chat); err != nil {
+		return fmt.Errorf("decode getChat result: %w", err)
+	}
+	if chat.ID == 0 || chat.Type != "channel" {
+		return fmt.Errorf("the reference does not identify a Telegram channel")
+	}
+
+	meResponse, err := client.CallFormChecked(ctx, "getMe", nil)
+	if err != nil {
+		return err
+	}
+	var bot telegramBot
+	if err := json.Unmarshal(meResponse.Result, &bot); err != nil {
+		return fmt.Errorf("decode getMe result: %w", err)
+	}
+	if bot.ID == 0 {
+		return fmt.Errorf("Telegram returned an invalid bot identity")
+	}
+
+	memberResponse, err := client.CallFormChecked(ctx, "getChatMember", map[string]string{
+		"chat_id": fmt.Sprint(chat.ID),
+		"user_id": fmt.Sprint(bot.ID),
+	})
+	if err != nil {
+		return fmt.Errorf("bot is not a member of the channel: %w", err)
+	}
+	var member telegramMember
+	if err := json.Unmarshal(memberResponse.Result, &member); err != nil {
+		return fmt.Errorf("decode getChatMember result: %w", err)
+	}
+	if member.Status != "administrator" && member.Status != "creator" {
+		return fmt.Errorf("bot must be an administrator of the channel")
+	}
+	if member.Status == "administrator" && !member.CanPostMessages {
+		return fmt.Errorf("bot administrator permission can_post_messages is required")
+	}
+	if err := saveConfiguredChannel(source, configuredChannel{
+		ID: chat.ID, Reference: action.Channel, Username: chat.Username, Title: chat.Title,
+		BotID: bot.ID, BotStatus: member.Status, CanPostMessages: member.CanPostMessages,
+		CanEditMessages: member.CanEditMessages, CanDeleteMessages: member.CanDeleteMessages,
+	}); err != nil {
+		return err
+	}
+	return nil
+}
+
+func saveConfiguredChannel(source string, channel configuredChannel) error {
+	path, err := configuredChannelPath(source)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("create channel state directory: %w", err)
+	}
+	data, err := json.MarshalIndent(channel, "", "  ")
+	if err != nil {
+		return fmt.Errorf("encode channel state: %w", err)
+	}
+	temporary, err := os.CreateTemp(filepath.Dir(path), ".channel-config-*.tmp")
+	if err != nil {
+		return fmt.Errorf("create channel state temporary file: %w", err)
+	}
+	temporaryName := temporary.Name()
+	defer os.Remove(temporaryName)
+	if err := temporary.Chmod(0o600); err != nil {
+		temporary.Close()
+		return fmt.Errorf("protect channel state: %w", err)
+	}
+	if _, err := temporary.Write(append(data, '\n')); err != nil {
+		temporary.Close()
+		return fmt.Errorf("write channel state: %w", err)
+	}
+	if err := temporary.Sync(); err != nil {
+		temporary.Close()
+		return fmt.Errorf("sync channel state: %w", err)
+	}
+	if err := temporary.Close(); err != nil {
+		return fmt.Errorf("close channel state: %w", err)
+	}
+	if err := os.Rename(temporaryName, path); err != nil {
+		return fmt.Errorf("save channel state: %w", err)
+	}
+	return nil
+}
+
+func configuredChannelPath(source string) (string, error) {
+	if source == "" {
+		return "", fmt.Errorf("source path is required for channel state")
+	}
+	absolute, err := filepath.Abs(source)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte(absolute))
+	configDir, err := os.UserConfigDir()
+	if err != nil {
+		return "", fmt.Errorf("resolve user config directory: %w", err)
+	}
+	return filepath.Join(configDir, "lazygram", "channels", hex.EncodeToString(sum[:8])+".json"), nil
+}
+
+func channelSetupReply(action infra.ChannelSetupAction, setupErr error) string {
+	if setupErr == nil {
+		return action.Success
+	}
+	message := strings.TrimSpace(action.Error)
+	if message == "" {
+		message = "Channel setup failed."
+	}
+	return message + "\n\n" + setupErr.Error()
+}

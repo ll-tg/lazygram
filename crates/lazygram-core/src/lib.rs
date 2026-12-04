@@ -40,6 +40,11 @@ pub enum Target {
         params: Vec<(String, String)>,
     },
     Batch(Vec<(String, Vec<(String, String)>)>),
+    ChannelSetup {
+        channel: String,
+        success: String,
+        error: String,
+    },
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Block {
@@ -201,7 +206,7 @@ pub fn parse(source: &str) -> Result<Program, Vec<Diagnostic>> {
             let pattern = normalize_pattern(raw_pattern);
             if !raw_pattern.is_empty()
                 && raw_pattern == pattern
-                && !raw_pattern.chars().any(char::is_whitespace)
+                && is_valid_route_pattern(&pattern)
                 && !pattern.is_empty()
             {
                 if pattern.starts_with("event:") {
@@ -211,6 +216,18 @@ pub fn parse(source: &str) -> Result<Program, Vec<Diagnostic>> {
                     });
                     i = next;
                     continue;
+                }
+                if pattern == "/set {channel}" {
+                    if let Some(target) = parse_channel_setup_target(route_raw[open..].trim()) {
+                        routes.push(Route {
+                            pattern,
+                            target,
+                            reply: String::new(),
+                            line,
+                        });
+                        i = next;
+                        continue;
+                    }
                 }
                 if let Some((reply, options, pin)) = parse_reply_suffix(route_raw[open..].trim()) {
                     if routes.iter().any(|route: &Route| route.pattern == pattern) {
@@ -276,6 +293,21 @@ pub fn parse(source: &str) -> Result<Program, Vec<Diagnostic>> {
 }
 
 type ParsedReplySuffix = (String, Vec<(String, String)>, bool);
+
+fn parse_channel_setup_target(action: &str) -> Option<Target> {
+    let (success, rest) = parse_quoted_prefix(action)?;
+    let success = parse_quoted_value(&success)?;
+    let (error, rest) = parse_quoted_prefix(rest.trim())?;
+    let error = parse_quoted_value(&error)?;
+    if !rest.trim().is_empty() {
+        return None;
+    }
+    Some(Target::ChannelSetup {
+        channel: "{channel}".into(),
+        success,
+        error,
+    })
+}
 
 fn parse_reply_suffix(value: &str) -> Option<ParsedReplySuffix> {
     let value = value.trim();
@@ -1549,6 +1581,27 @@ fn normalize_pattern(value: &str) -> String {
     value.trim().to_owned()
 }
 
+fn is_valid_route_pattern(value: &str) -> bool {
+    let parts: Vec<&str> = value.split_whitespace().collect();
+    if parts.is_empty() {
+        return false;
+    }
+    if parts.len() == 1 {
+        return true;
+    }
+    if !parts[0].starts_with('/') {
+        return false;
+    }
+    parts[1..].iter().all(|part| {
+        part.starts_with('{')
+            && part.ends_with('}')
+            && part.len() > 2
+            && part[1..part.len() - 1]
+                .chars()
+                .all(|character| character.is_ascii_alphanumeric() || character == '_')
+    })
+}
+
 fn find_unquoted(value: &str, wanted: char) -> Option<usize> {
     let mut quoted = false;
     let mut escaped = false;
@@ -1624,6 +1677,11 @@ pub enum Op {
         params: Vec<(String, String)>,
     },
     ApiBatch(Vec<(String, Vec<(String, String)>)>),
+    ChannelSetup {
+        channel: String,
+        success: String,
+        error: String,
+    },
     Halt,
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1798,6 +1856,17 @@ pub fn compile(program: &Program) -> Result<Bytecode, Vec<Diagnostic>> {
                 }
                 ops.push(Op::ApiBatch(actions.clone()));
             }
+            Target::ChannelSetup {
+                channel,
+                success,
+                error,
+            } => {
+                ops.push(Op::ChannelSetup {
+                    channel: channel.clone(),
+                    success: success.clone(),
+                    error: error.clone(),
+                });
+            }
         }
         if !r.reply.is_empty() || matches!(&r.target, Target::Block { .. }) {
             ops.push(Op::Reply(r.reply.clone()));
@@ -1910,6 +1979,54 @@ fn event_parts(input: &str) -> (Option<&str>, &str) {
     (Some(kind), payload)
 }
 
+fn route_match(pattern: &str, input: &str) -> Option<HashMap<String, String>> {
+    let (event_kind, payload) = event_parts(input);
+    let route_parts: Vec<&str> = pattern.split_whitespace().collect();
+    if route_parts.len() > 1 {
+        let input_value = if event_kind == Some("message") {
+            payload
+        } else {
+            input
+        };
+        let input_parts: Vec<&str> = input_value.split_whitespace().collect();
+        if route_parts.len() != input_parts.len() || route_parts[0] != input_parts[0] {
+            return None;
+        }
+        let mut captures = HashMap::new();
+        for (route_part, input_part) in route_parts[1..].iter().zip(&input_parts[1..]) {
+            if route_part.starts_with('{') && route_part.ends_with('}') {
+                captures.insert(
+                    route_part[1..route_part.len() - 1].to_owned(),
+                    (*input_part).to_owned(),
+                );
+            } else if route_part != input_part {
+                return None;
+            }
+        }
+        return Some(captures);
+    }
+    let matched = pattern == "__lazygram_any__"
+        || pattern == input
+        || (event_kind == Some("message") && pattern == payload)
+        || (pattern == "text"
+            && !payload.starts_with('/')
+            && (event_kind.is_none() || event_kind == Some("message")))
+        || event_kind == Some(pattern)
+        || pattern
+            .split_once(':')
+            .is_some_and(|(kind, value)| event_kind == Some(kind) && payload == value)
+        || (pattern.starts_with("event:") && pattern.strip_prefix("event:") == event_kind);
+    matched.then(HashMap::new)
+}
+
+fn expand_route_captures(value: &str, captures: &HashMap<String, String>) -> String {
+    captures
+        .iter()
+        .fold(value.to_owned(), |value, (name, captured)| {
+            value.replace(&format!("{{{name}}}"), captured)
+        })
+}
+
 pub struct Vm<B: Bridge> {
     pub code: Bytecode,
     pub bridge: B,
@@ -1917,44 +2034,66 @@ pub struct Vm<B: Bridge> {
 }
 impl<B: Bridge> Vm<B> {
     pub fn dispatch(&mut self, input: &str) -> Result<Option<String>, String> {
-        let (event_kind, payload) = event_parts(input);
+        let (_, payload) = event_parts(input);
         let mut matched = false;
         let mut block_output = None;
+        let mut captures = HashMap::new();
         let mut i = 0;
         while i < self.code.ops.len() {
             match &self.code.ops[i] {
                 Op::Match(p) => {
                     block_output = None;
-                    matched = p == "__lazygram_any__"
-                        || p == input
-                        || (event_kind == Some("message") && p == payload)
-                        || (p == "text"
-                            && !payload.starts_with('/')
-                            && (event_kind.is_none() || event_kind == Some("message")))
-                        || event_kind == Some(p.as_str())
-                        || p.split_once(':').is_some_and(|(kind, value)| {
-                            event_kind == Some(kind) && payload == value
-                        })
-                        || (p.starts_with("event:") && p.strip_prefix("event:") == event_kind);
+                    if let Some(route_captures) = route_match(p, input) {
+                        captures = route_captures;
+                        matched = true;
+                    } else {
+                        captures.clear();
+                        matched = false;
+                    }
                 }
                 Op::Call { language, name } if matched => {
                     block_output = Some(self.bridge.call(language, name, payload)?);
                 }
                 Op::ApiCall { method, params } if matched => {
-                    return Ok(Some(encode_api_action(method, params)));
+                    let params = params
+                        .iter()
+                        .map(|(name, value)| {
+                            (name.clone(), expand_route_captures(value, &captures))
+                        })
+                        .collect::<Vec<_>>();
+                    return Ok(Some(encode_api_action(method, &params)));
                 }
                 Op::ApiBatch(actions) if matched => {
                     let encoded = actions
                         .iter()
-                        .map(|(method, params)| hex_encode(&encode_api_action(method, params)))
+                        .map(|(method, params)| {
+                            let params = params
+                                .iter()
+                                .map(|(name, value)| {
+                                    (name.clone(), expand_route_captures(value, &captures))
+                                })
+                                .collect::<Vec<_>>();
+                            hex_encode(&encode_api_action(method, &params))
+                        })
                         .collect::<Vec<_>>();
                     return Ok(Some(format!("@batch|{}", encoded.join("|"))));
+                }
+                Op::ChannelSetup {
+                    channel,
+                    success,
+                    error,
+                } if matched => {
+                    return Ok(Some(encode_channel_setup(
+                        &expand_route_captures(channel, &captures),
+                        &expand_route_captures(success, &captures),
+                        &expand_route_captures(error, &captures),
+                    )));
                 }
                 Op::Reply(msg) if matched => {
                     if msg.is_empty() {
                         return Ok(block_output.take());
                     }
-                    return Ok(Some(msg.clone()));
+                    return Ok(Some(expand_route_captures(msg, &captures)));
                 }
                 Op::Halt => matched = false,
                 _ => {}
@@ -1974,6 +2113,15 @@ fn encode_api_action(method: &str, params: &[(String, String)]) -> String {
         action.push_str(&hex_encode(value));
     }
     action
+}
+
+fn encode_channel_setup(channel: &str, success: &str, error: &str) -> String {
+    format!(
+        "@channel_setup|channel={}|success={}|error={}",
+        hex_encode(channel),
+        hex_encode(success),
+        hex_encode(error)
+    )
 }
 
 fn hex_encode(value: &str) -> String {
@@ -2599,6 +2747,46 @@ inline_query []
             queue: VecDeque::new(),
         };
         assert_eq!(vm.dispatch("hello").unwrap(), Some("Hello {text}".into()));
+    }
+
+    #[test]
+    fn shortest_command_route_captures_named_arguments() {
+        let p = parse("/set {channel} \"Configured {channel}\"").unwrap();
+        let mut vm = Vm {
+            code: compile(&p).unwrap(),
+            bridge: B,
+            queue: VecDeque::new(),
+        };
+        assert_eq!(
+            vm.dispatch("event:message:/set @mychannel").unwrap(),
+            Some("Configured @mychannel".into())
+        );
+        assert_eq!(
+            vm.dispatch("event:message:/set -1001234567890").unwrap(),
+            Some("Configured -1001234567890".into())
+        );
+        assert_eq!(vm.dispatch("event:message:/set").unwrap(), None);
+    }
+
+    #[test]
+    fn channel_setup_route_emits_success_and_error_payloads() {
+        let p = parse("/set {channel} \"Configured {channel}\" \"Failed {channel}\"").unwrap();
+        assert!(matches!(p.routes[0].target, Target::ChannelSetup { .. }));
+        let mut vm = Vm {
+            code: compile(&p).unwrap(),
+            bridge: B,
+            queue: VecDeque::new(),
+        };
+        let expected = format!(
+            "@channel_setup|channel={}|success={}|error={}",
+            hex_encode("@mychannel"),
+            hex_encode("Configured @mychannel"),
+            hex_encode("Failed @mychannel")
+        );
+        assert_eq!(
+            vm.dispatch("event:message:/set @mychannel").unwrap(),
+            Some(expected)
+        );
     }
 
     #[test]

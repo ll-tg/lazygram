@@ -4,7 +4,7 @@ This reference documents the `.lz` bot-source language. It covers route matching
 
 ## 1. Routes and replies
 
-A route consists of a single-token pattern followed by a quoted reply, a method-free Telegram API route with positional values, or a named language block:
+A route consists of an exact or named-argument pattern followed by a quoted reply, a method-free Telegram API route with positional values, or a named language block:
 
 ```lz
 /ask "Hello"
@@ -16,6 +16,22 @@ Slash commands match that exact message payload. `text` matches non-command mess
 /say "He said \"hello\""
 /long "First line\nSecond line"
 ```
+
+Command routes may capture whitespace-separated arguments with named placeholders. Each placeholder consumes one argument and can be reused in the reply or an API value:
+
+```lz
+/set {channel} "Configured {channel}"
+```
+
+The route above matches `/set @mychannel` and `/set -1001234567890`, but not `/set` without an argument or a command with extra arguments.
+
+The built-in channel setup route accepts two quoted replies. It validates a public `@username` or private `-100...` ID, resolves the channel with `getChat`, verifies the bot with `getMe` and `getChatMember`, requires administrator status and `can_post_messages`, then persists the verified channel:
+
+```lz
+/set {channel} "Channel setup succeeded: {channel}" "Channel setup failed: {channel}"
+```
+
+The daemon performs this workflow and sends the second reply when validation, Telegram access, permissions, or persistence fails. The bot source remains shortest syntax only; no native-language block is required.
 
 ## 2. Telegram events and payload filters
 

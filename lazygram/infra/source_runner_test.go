@@ -81,6 +81,21 @@ func TestDecodeAPIActionBatch(t *testing.T) {
 	}
 }
 
+func TestDecodeChannelSetupAction(t *testing.T) {
+	encode := func(value string) string { return hex.EncodeToString([]byte(value)) }
+	value := "@channel_setup|channel=" + encode("@mychannel") + "|success=" + encode("ok") + "|error=" + encode("failed")
+	action, recognized, err := DecodeChannelSetupAction(value)
+	if err != nil || !recognized {
+		t.Fatalf("DecodeChannelSetupAction() = (%#v, %v, %v)", action, recognized, err)
+	}
+	if action.Channel != "@mychannel" || action.Success != "ok" || action.Error != "failed" {
+		t.Fatalf("decoded channel setup = %#v", action)
+	}
+	if _, _, err := DecodeChannelSetupAction("@channel_setup|channel=not-hex|success=6f6b|error=6661696c6564"); err == nil {
+		t.Fatal("expected malformed channel setup error")
+	}
+}
+
 func TestSourceRunnerHelperProcess(t *testing.T) {
 	if os.Getenv("LAZYGRAM_SOURCE_RUNNER_HELPER") != "1" {
 		return

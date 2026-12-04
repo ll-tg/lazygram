@@ -52,6 +52,12 @@ type APIAction struct {
 	Params map[string]string
 }
 
+type ChannelSetupAction struct {
+	Channel string
+	Success string
+	Error   string
+}
+
 func DecodeAPIAction(value string) (APIAction, bool, error) {
 	if !strings.HasPrefix(value, "@api|") {
 		return APIAction{}, false, nil
@@ -76,6 +82,45 @@ func DecodeAPIAction(value string) (APIAction, bool, error) {
 		action.Params[key] = string(decoded)
 	}
 	return action, true, nil
+}
+
+func DecodeChannelSetupAction(value string) (ChannelSetupAction, bool, error) {
+	if !strings.HasPrefix(value, "@channel_setup|") {
+		return ChannelSetupAction{}, false, nil
+	}
+	parts := strings.Split(value, "|")
+	if len(parts) != 4 {
+		return ChannelSetupAction{}, true, fmt.Errorf("invalid channel setup action")
+	}
+	action := ChannelSetupAction{}
+	seen := make(map[string]bool, 3)
+	for _, part := range parts[1:] {
+		key, encoded, ok := strings.Cut(part, "=")
+		if !ok || !validChannelSetupKey(key) || seen[key] {
+			return ChannelSetupAction{}, true, fmt.Errorf("invalid channel setup parameter")
+		}
+		decoded, err := hex.DecodeString(encoded)
+		if err != nil {
+			return ChannelSetupAction{}, true, fmt.Errorf("decode channel setup parameter %q: %w", key, err)
+		}
+		seen[key] = true
+		switch key {
+		case "channel":
+			action.Channel = string(decoded)
+		case "success":
+			action.Success = string(decoded)
+		case "error":
+			action.Error = string(decoded)
+		}
+	}
+	if action.Channel == "" || action.Success == "" || action.Error == "" || len(seen) != 3 {
+		return ChannelSetupAction{}, true, fmt.Errorf("incomplete channel setup action")
+	}
+	return action, true, nil
+}
+
+func validChannelSetupKey(key string) bool {
+	return key == "channel" || key == "success" || key == "error"
 }
 
 // DecodeAPIActionBatch decodes a sequence of individually hex-encoded API actions.

@@ -1,0 +1,7 @@
+// Channel Post Bot — Phase 1
+// Framework target: lazygram v0.3.7
+// Shortest syntax only; no native-language blocks.
+
+/start "Channel Post Bot မှ ကြိုဆိုပါတယ်။"
+/help "အသုံးပြုပုံ: /set @channelusername သို့မဟုတ် /set -1001234567890"
+/set {channel} "Channel setup အောင်မြင်ပါပြီ: {channel}" "Channel setup မအောင်မြင်ပါ: {channel}"
