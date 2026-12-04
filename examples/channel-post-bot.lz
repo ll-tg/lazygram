@@ -3,5 +3,9 @@
 // Shortest syntax only; no native-language blocks.
 
 /start "Channel Post Bot မှ ကြိုဆိုပါတယ်။"
-/help "အသုံးပြုပုံ: /set @channelusername သို့မဟုတ် /set -1001234567890"
+/help "အသုံးပြုပုံ: /set @channelusername သို့မဟုတ် /set -1001234567890\nPost တင်ရန်: /post \"<b>Title</b>\n<blockquote>စာသား</blockquote>\n<a href=\\\"https://example.com\\\">Link</a>\" HTML"
 /set {channel} "Channel setup အောင်မြင်ပါပြီ: {channel}" "Channel setup မအောင်မြင်ပါ: {channel}"
+
+// The verified channel is selected automatically by the /post route.
+// Telegram HTML is passed to sendMessage unchanged.
+/post "<b>Movie Title</b>\n<i>Italic text</i>\n<u>Underlined text</u>\n<s>Strikethrough text</s>\n<tg-spoiler>Spoiler text</tg-spoiler>\n<code>inline code</code>\n<pre><code class=\\\"language-python\\\">print(\\\"Hello World\\\")</code></pre>\n<a href=\\\"https://example.com\\\">Hyperlink</a>\n<a href=\\\"tg://user?id=123456789\\\">Mention</a>\n<blockquote>Quote line 1\nQuote line 2</blockquote>\n<blockquote expandable>Line 1\nLine 2\nLine 3\nLine 4\nLine 5</blockquote>" HTML

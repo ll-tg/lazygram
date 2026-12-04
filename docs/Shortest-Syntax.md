@@ -142,6 +142,15 @@ For media shortcuts with a caption, the one canonical order is caption first, th
 
 For a direct quoted reply or `/send`, append bare modifier words after the text—no commas, brackets, parentheses, method wrapper, or named parameter is needed. `HTML`, `MARKDOWN`, and `MARKDOWNV2` select the parse mode; `mute`/`silent`/`quiet` select notification suppression, and `unmute`/`notify` restore notifications. These modifiers, including `pin`, may appear in any order; for example, `/send "Hello" mute HTML pin` and `/send "Hello" pin mute HTML` mean the same thing. Modifier ordering is intentionally flexible. `pin` sends the message, reads its returned message ID, and then pins it; when combined with mute, the pin notification is also suppressed. The edit route takes updated text plus a chat identifier and message ID in either order. A chat identifier may be a numeric ID or an `@username`. If both identifiers are positive numbers, the larger is treated as the chat ID and the smaller as the message ID. For inline messages, `/edit "Updated" inline-message-id` treats the opaque second value as an inline-message ID. Reply, forward, and copy shortcuts use the current message context.
 
+Regular message text is passed through unchanged, so Telegram HTML tags can be used directly by appending `HTML`:
+
+```lz
+/send "<b>Bold</b> <i>italic</i> <u>underline</u> <tg-spoiler>spoiler</tg-spoiler>" HTML
+/send "<blockquote expandable>Five or more hidden lines</blockquote>" HTML
+```
+
+HTML also supports `<s>`/`<del>` for strikethrough, `<code>` and `<pre>` for code, `<a href="...">` for links and mentions, `<tg-time>` for date/time entities, and `<blockquote>` for quotations. See [Regular Message Formatting](Regular-Message-Formatting.md) for the complete MarkdownV2/HTML mapping and multiline examples.
+
 Every generated API method can be invoked by its canonical method-free route. A route line never includes an API-method call or a `name=value` parameter assignment; the route and positional values determine the action. For example, `/poll "Tea?" [Yes, No]` sends a poll, while `/updates` retrieves updates. Bare positional values use the generated schema order, with route-specific inference for recognized forms. Object/array values are written as JSON values, not as named arguments.
 
 Bare atoms, numbers, booleans, URLs, and JSON arrays/objects are accepted; quote text containing spaces or commas. For positional polls, simple bare option labels are automatically serialized as a Telegram string array.

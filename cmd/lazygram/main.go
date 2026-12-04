@@ -331,6 +331,9 @@ func main() {
 			if err != nil {
 				return err
 			}
+			if channel, channelErr := loadConfiguredChannel(*source); channelErr == nil {
+				routeContext["configured_channel_id"] = fmt.Sprint(channel.ID)
+			}
 			if reply == "" {
 				if callbackID == "" {
 					return nil

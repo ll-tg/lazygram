@@ -585,13 +585,16 @@ fn parse_shortest_route_target(pattern: &str, action: &str) -> Option<Target> {
         "album" => "sendMediaGroup",
         "webhook" => "setWebhook",
         "off" if action.is_empty() => "deleteWebhook",
-        "send" => "sendMessage",
+        "send" | "post" => "sendMessage",
         "ban" => "banChatMember",
         "count" => "getChatMemberCount",
         _ => api_method_for_route(command)?,
     };
-    parse_api_action(&format!("{method}({action})"))
-        .map(|(method, params)| Target::Api { method, params })
+    let (method, mut params) = parse_api_action(&format!("{method}({action})"))?;
+    if command == "post" {
+        params.push(("chat_id".into(), "{configured_channel_id}".into()));
+    }
+    Some(Target::Api { method, params })
 }
 
 const PREFERRED_API_ROUTES: &[(&str, &str)] = &[
@@ -743,7 +746,7 @@ fn is_redundant_shortcut_api(pattern: &str, action: &str) -> bool {
         "album" => &["sendMediaGroup"],
         "webhook" => &["webhook", "setWebhook"],
         "off" => &["unwebhook", "deleteWebhook"],
-        "send" => &["send_message", "sendMessage"],
+        "send" | "post" => &["send_message", "sendMessage"],
         "ban" => &["kickChatMember", "banChatMember"],
         "count" => &["getChatMembersCount", "getChatMemberCount"],
         _ if pattern == "callback_query" || pattern.starts_with("callback_query:") => {
@@ -2935,6 +2938,34 @@ inline_query []
         assert!(compile(&p).is_ok());
         assert!(parse("/send text=\"a\"").is_err());
     }
+
+    #[test]
+    fn post_route_targets_configured_channel_and_preserves_html_formatting() {
+        let p = parse(
+            r#"/post "<b>Movie Title</b>
+<blockquote expandable>1st Line
+2nd Line
+3rd Line
+4th Line
+5th Line</blockquote>
+<a href=\"https://example.com\">Trailer</a>" HTML"#,
+        )
+        .unwrap();
+        let Target::Api { method, params } = &p.routes[0].target else {
+            panic!("expected channel post API target");
+        };
+        assert_eq!(method, "sendMessage");
+        assert!(params.iter().any(|(key, value)| {
+            key == "text" && value.contains("<b>Movie Title</b>")
+        }));
+        assert!(params.contains(&("parse_mode".into(), "HTML".into())));
+        assert!(params.contains(&(
+            "chat_id".into(),
+            "{configured_channel_id}".into()
+        )));
+        assert!(compile(&p).is_ok());
+    }
+
     #[test]
     fn callback_query_event_shorthand_matches() {
         let p = parse("callback_query \"clicked\" alert").unwrap();

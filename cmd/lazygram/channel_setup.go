@@ -103,7 +103,7 @@ func setupChannel(ctx context.Context, client *api.Client, source string, action
 	}
 	if err := saveConfiguredChannel(source, configuredChannel{
 		ID: chat.ID, Reference: action.Channel, Username: chat.Username, Title: chat.Title,
-		BotID: bot.ID, BotStatus: member.Status, CanPostMessages: member.CanPostMessages,
+		BotID: bot.ID, BotStatus: member.Status, CanPostMessages: member.Status == "creator" || member.CanPostMessages,
 		CanEditMessages: member.CanEditMessages, CanDeleteMessages: member.CanDeleteMessages,
 	}); err != nil {
 		return err
@@ -148,6 +148,25 @@ func saveConfiguredChannel(source string, channel configuredChannel) error {
 		return fmt.Errorf("save channel state: %w", err)
 	}
 	return nil
+}
+
+func loadConfiguredChannel(source string) (configuredChannel, error) {
+	path, err := configuredChannelPath(source)
+	if err != nil {
+		return configuredChannel{}, err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return configuredChannel{}, err
+	}
+	var channel configuredChannel
+	if err := json.Unmarshal(data, &channel); err != nil {
+		return configuredChannel{}, fmt.Errorf("decode configured channel: %w", err)
+	}
+	if channel.ID == 0 || !channel.CanPostMessages {
+		return configuredChannel{}, fmt.Errorf("configured channel is missing or does not allow posting")
+	}
+	return channel, nil
 }
 
 func configuredChannelPath(source string) (string, error) {

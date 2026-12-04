@@ -121,6 +121,12 @@ Callback and inline-query answers keep their event forms
 the leading action verb when that stays unique; collisions keep the full
 lowercase kebab-case route. Legacy separators and prefixes are rejected.
 
+The channel post bot uses `/post` for formatted channel posts. After `/set` has
+verified a channel, `/post "<b>Title</b> <a href=\"https://example.com\">Link</a>" HTML`
+sends to that configured channel and passes the HTML through to Telegram.
+See [`docs/Regular-Message-Formatting.md`](docs/Regular-Message-Formatting.md)
+for the complete HTML and MarkdownV2 examples.
+
 Shortest syntax leaves out API method and parameter names; values use the
 method's positional order. For `/location`, that order is latitude then
 longitude: `/location 16.8409 96.1735`.
@@ -271,4 +277,3 @@ See Shortest-Syntax.md for syntax details and Platform-Support.md for supported 
 Telegram API generated artifacts are ignored build outputs. On a fresh checkout, run `go run ./cmd/lazygram-tools generate` before `go test ./...`, `go build ./...`, `cargo test --workspace --manifest-path crates/Cargo.toml`, or `cargo install --path crates/lazygram-cli`. The generator fetches the authoritative `ll-tg/api` schema at build time; the schema is not stored in this repository.
 
 Create the CA, server certificate, and private key required by the daemon before using `-ca`, `-cert`, and `-key`. The root installer builds and installs `lazygramd` and `lazygram-runner` under the user-local installation prefix. Third-party notices are recorded in `Third-Party-Notices.md`.
-
